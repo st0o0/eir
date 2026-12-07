@@ -76,43 +76,62 @@ func main() {
 
 	eventCh, errCh := w.Watch(ctx)
 
+	a := &app{
+		detector: det,
+		healer:   h,
+		metrics:  m,
+		logger:   logger,
+	}
+	if err := a.run(ctx, eventCh, errCh); err != nil {
+		logger.Error("event loop error", "error", err)
+	}
+}
+
+type app struct {
+	detector *detector.Detector
+	healer   *healer.Healer
+	metrics  *metrics.Metrics
+	logger   *slog.Logger
+}
+
+func (a *app) run(ctx context.Context, events <-chan watcher.Event, errs <-chan error) error {
 	for {
 		select {
 		case <-ctx.Done():
-			logger.Info("shutting down")
-			return
-		case err, ok := <-errCh:
+			a.logger.Info("shutting down")
+			return nil
+		case err, ok := <-errs:
 			if !ok {
-				logger.Error("event stream closed unexpectedly")
-				return
+				a.logger.Error("event stream closed unexpectedly")
+				return fmt.Errorf("event stream closed unexpectedly")
 			}
-			logger.Error("watcher error", "error", err)
-			return
-		case event, ok := <-eventCh:
+			a.logger.Error("watcher error", "error", err)
+			return err
+		case event, ok := <-events:
 			if !ok {
-				logger.Info("event channel closed")
-				return
+				a.logger.Info("event channel closed")
+				return nil
 			}
 
-			m.RecordEvent(event.Action)
+			a.metrics.RecordEvent(event.Action)
 
-			classification, dependents, shouldHeal := det.Classify(ctx, event)
+			classification, dependents, shouldHeal := a.detector.Classify(ctx, event)
 			if !shouldHeal {
 				continue
 			}
 
-			logger.Info("healing dependents",
+			a.logger.Info("healing dependents",
 				"master", event.MasterName,
 				"classification", classification.String(),
 				"dependents", len(dependents),
 			)
 
 			healStart := time.Now()
-			healErr := h.Heal(ctx, classification, event.ContainerID, event.MasterName, dependents)
-			m.RecordHeal(event.MasterName, healErr, time.Since(healStart))
+			healErr := a.healer.Heal(ctx, classification, event.ContainerID, event.MasterName, dependents)
+			a.metrics.RecordHeal(event.MasterName, healErr, time.Since(healStart))
 
 			if healErr != nil {
-				logger.Error("healing failed",
+				a.logger.Error("healing failed",
 					"master", event.MasterName,
 					"error", healErr,
 				)

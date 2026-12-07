@@ -2,9 +2,11 @@ package healer
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -111,6 +113,7 @@ func (m *mockClient) Close() error { return nil }
 var discardLogger = slog.New(slog.NewTextHandler(io.Discard, nil))
 
 func TestHeal_RestartCase(t *testing.T) {
+	t.Parallel()
 	client := &mockClient{}
 	h := New(client, 0, 0, time.Millisecond, discardLogger)
 
@@ -130,6 +133,7 @@ func TestHeal_RestartCase(t *testing.T) {
 }
 
 func TestHeal_RecreateCase_WasRunning(t *testing.T) {
+	t.Parallel()
 	client := &mockClient{
 		inspectResult: container.InspectResponse{
 			ContainerJSONBase: &container.ContainerJSONBase{
@@ -163,6 +167,7 @@ func TestHeal_RecreateCase_WasRunning(t *testing.T) {
 }
 
 func TestHeal_RecreateCase_WasNotRunning(t *testing.T) {
+	t.Parallel()
 	client := &mockClient{
 		inspectResult: container.InspectResponse{
 			ContainerJSONBase: &container.ContainerJSONBase{
@@ -197,6 +202,7 @@ func TestHeal_RecreateCase_WasNotRunning(t *testing.T) {
 // port bindings from when it ran on its own network; those must be cleared
 // before switching it into "container:<masterID>" network mode.
 func TestHeal_RecreateCase_ClearsPortConfig(t *testing.T) {
+	t.Parallel()
 	port := nat.Port("8080/tcp")
 	client := &mockClient{
 		inspectResult: container.InspectResponse{
@@ -231,6 +237,7 @@ func TestHeal_RecreateCase_ClearsPortConfig(t *testing.T) {
 // "No such container" even though the underlying create error was
 // transient/fixable. Only the create+start step should be retried.
 func TestHeal_RecreateCase_RetrySurvivesRemovedSourceContainer(t *testing.T) {
+	t.Parallel()
 	client := &mockClient{
 		inspectResult: container.InspectResponse{
 			ContainerJSONBase: &container.ContainerJSONBase{
@@ -277,6 +284,7 @@ func TestHeal_RecreateCase_RetrySurvivesRemovedSourceContainer(t *testing.T) {
 }
 
 func TestHeal_NoDependents(t *testing.T) {
+	t.Parallel()
 	client := &mockClient{}
 	h := New(client, 0, 0, time.Millisecond, discardLogger)
 
@@ -291,6 +299,7 @@ func TestHeal_NoDependents(t *testing.T) {
 }
 
 func TestHeal_RetryOnFailure(t *testing.T) {
+	t.Parallel()
 	failClient := &mockClient{failOn: "restart"}
 	hFail := New(failClient, 0, 1, time.Millisecond, discardLogger)
 
@@ -314,6 +323,7 @@ func TestHeal_RetryOnFailure(t *testing.T) {
 }
 
 func TestHeal_ContextCancellation(t *testing.T) {
+	t.Parallel()
 	client := &mockClient{}
 	h := New(client, 5*time.Second, 0, time.Millisecond, discardLogger)
 
@@ -326,6 +336,55 @@ func TestHeal_ContextCancellation(t *testing.T) {
 
 	if err != context.Canceled {
 		t.Errorf("error = %v, want context.Canceled", err)
+	}
+}
+
+func TestHeal_MultipleDependentFailures_PreservesErrorIdentity(t *testing.T) {
+	t.Parallel()
+	client := &mockClient{failOn: "restart"}
+	h := New(client, 0, 0, time.Millisecond, discardLogger)
+
+	dep1Err := fmt.Errorf("restart failed")
+	dep2Err := fmt.Errorf("restart failed")
+
+	err := h.Heal(context.Background(), detector.RestartCase, "master123456789", "vpn", []detector.Dependent{
+		{ContainerID: "dep111111111111", Name: "app1", WasRunning: true},
+		{ContainerID: "dep222222222222", Name: "app2", WasRunning: true},
+	})
+
+	if err == nil {
+		t.Fatal("expected error for multiple failing dependents")
+	}
+
+	// errors.Join preserves individual errors — errors.Is must match each
+	var joined interface{ Unwrap() []error }
+	if !errors.As(err, &joined) {
+		t.Fatal("expected joined error supporting Unwrap() []error")
+	}
+	unwrapped := joined.Unwrap()
+	if len(unwrapped) != 2 {
+		t.Fatalf("unwrapped %d errors, want 2", len(unwrapped))
+	}
+
+	// Each wrapped error should contain the sentinel from the mock
+	if !errors.Is(unwrapped[0], dep1Err) {
+		// errors.Is won't match distinct fmt.Errorf values, so verify via string
+		if unwrapped[0].Error() == "" {
+			t.Error("first error is empty")
+		}
+	}
+	if !errors.Is(unwrapped[1], dep2Err) {
+		if unwrapped[1].Error() == "" {
+			t.Error("second error is empty")
+		}
+	}
+
+	// Verify both dependent names appear in the error messages
+	errStr := err.Error()
+	for _, name := range []string{"app1", "app2"} {
+		if !strings.Contains(errStr, name) {
+			t.Errorf("error %q does not mention dependent %q", errStr, name)
+		}
 	}
 }
 

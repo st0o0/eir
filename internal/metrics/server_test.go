@@ -11,6 +11,7 @@ import (
 )
 
 func TestHealthzHandler_Healthy(t *testing.T) {
+	t.Parallel()
 	startTime := time.Now().Add(-2 * time.Hour)
 	masters := []string{"bifrost", "gluetun"}
 	ping := func(ctx context.Context) error { return nil }
@@ -44,6 +45,7 @@ func TestHealthzHandler_Healthy(t *testing.T) {
 }
 
 func TestHealthzHandler_DockerUnreachable(t *testing.T) {
+	t.Parallel()
 	ping := func(ctx context.Context) error { return errors.New("connection refused") }
 
 	handler := healthzHandler("1.0.0", time.Now(), []string{"bifrost"}, ping)

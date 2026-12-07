@@ -11,6 +11,7 @@ import (
 )
 
 func TestRecordEvent(t *testing.T) {
+	t.Parallel()
 	reg := prometheus.NewRegistry()
 	m := New(reg)
 
@@ -30,6 +31,7 @@ eir_events_received_total{action="start"} 1
 }
 
 func TestRecordHeal_Success(t *testing.T) {
+	t.Parallel()
 	reg := prometheus.NewRegistry()
 	m := New(reg)
 
@@ -46,6 +48,7 @@ eir_heals_total{master="bifrost",status="success"} 1
 }
 
 func TestRecordHeal_Failure(t *testing.T) {
+	t.Parallel()
 	reg := prometheus.NewRegistry()
 	m := New(reg)
 

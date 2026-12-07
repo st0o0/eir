@@ -82,6 +82,7 @@ func (m *mockClient) Close() error { return nil }
 var discardLogger = slog.New(slog.NewTextHandler(io.Discard, nil))
 
 func TestClassify_DieEvent(t *testing.T) {
+	t.Parallel()
 	d := New(&mockClient{}, "inspect", discardLogger)
 
 	_, _, ok := d.Classify(context.Background(), watcher.Event{
@@ -97,6 +98,7 @@ func TestClassify_DieEvent(t *testing.T) {
 }
 
 func TestClassify_RestartCase(t *testing.T) {
+	t.Parallel()
 	client := &mockClient{
 		containers: []container.Summary{
 			{ID: "dep111111111111"},
@@ -145,6 +147,7 @@ func TestClassify_RestartCase(t *testing.T) {
 }
 
 func TestClassify_RecreateCase(t *testing.T) {
+	t.Parallel()
 	client := &mockClient{
 		containers:     []container.Summary{},
 		inspectResults: map[string]container.InspectResponse{},
@@ -169,6 +172,7 @@ func TestClassify_RecreateCase(t *testing.T) {
 }
 
 func TestClassify_FirstSeen(t *testing.T) {
+	t.Parallel()
 	client := &mockClient{
 		containers:     []container.Summary{},
 		inspectResults: map[string]container.InspectResponse{},
@@ -192,6 +196,7 @@ func TestClassify_FirstSeen(t *testing.T) {
 }
 
 func TestClassify_RecreateCase_DiscoversByPreviousID(t *testing.T) {
+	t.Parallel()
 	oldMasterID := "oldmaster111111111"
 	newMasterID := "newmaster222222222"
 
@@ -238,6 +243,7 @@ func TestClassify_RecreateCase_DiscoversByPreviousID(t *testing.T) {
 }
 
 func TestDiscoverByLabel(t *testing.T) {
+	t.Parallel()
 	client := &mockClient{
 		containers: []container.Summary{
 			{ID: "labeled11111111"},

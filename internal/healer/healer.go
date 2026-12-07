@@ -2,6 +2,7 @@ package healer
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -68,7 +69,7 @@ func (h *Healer) Heal(ctx context.Context, classification detector.Classificatio
 	}
 
 	if len(errs) > 0 {
-		return fmt.Errorf("healing errors: %v", errs)
+		return errors.Join(errs...)
 	}
 	return nil
 }
