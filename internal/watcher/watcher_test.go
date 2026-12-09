@@ -218,10 +218,8 @@ func TestWatch_BackpressureCancel(t *testing.T) {
 
 	// errCh should also close
 	select {
-	case _, ok := <-errCh:
-		if ok {
-			// Might get an event, that's fine — just ensure it closes
-		}
+	case err := <-errCh:
+		_ = err
 	case <-time.After(time.Second):
 		t.Fatal("errCh not closed")
 	}
