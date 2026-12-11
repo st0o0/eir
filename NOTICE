@@ -6,6 +6,7 @@ eir is a pure-Go static binary; the distributed container image bundles
 no third-party GPL software. Its Go module dependencies are permissively
 licensed (MIT/Apache-2.0), including:
 
-  - github.com/docker/docker (Apache-2.0): Docker Engine SDK for Go
+  - github.com/moby/moby/client, github.com/moby/moby/api (Apache-2.0):
+    Docker Engine API client and types for Go
 
 See each module's repository for its full license text.

@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/docker/docker/api/types/events"
+	"github.com/moby/moby/client"
 
 	dockerclient "github.com/st0o0/eir/internal/docker"
 )
@@ -45,7 +45,8 @@ func (w *Watcher) Watch(ctx context.Context) (<-chan Event, <-chan error) {
 		defer close(errCh)
 
 		filter := dockerclient.EventFilter(w.masters)
-		msgCh, dockerErrCh := w.client.Events(ctx, events.ListOptions{Filters: filter})
+		stream := w.client.Events(ctx, client.EventsListOptions{Filters: filter})
+		msgCh, dockerErrCh := stream.Messages, stream.Err
 
 		for {
 			select {

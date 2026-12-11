@@ -20,6 +20,7 @@ is released and the advisory is published.
 
 eir is a single static Go binary that uses the Docker Engine SDK to monitor and
 manage containers. Vulnerabilities in its Go module dependencies (e.g.
-`docker/docker`, `docker/cli`) should be reported upstream; when a fix is
-available the image is rebuilt against it. The image is scanned weekly with
-Trivy and results appear in the repository's Security tab.
+`moby/moby/client`, `moby/moby/api`) should be reported upstream; when a fix is
+available the image is rebuilt against it. The image is scanned with Trivy weekly
+and on every dependency or Dockerfile change on `main`; results appear in the
+repository's Security tab.

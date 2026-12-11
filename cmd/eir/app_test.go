@@ -8,12 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/docker/docker/api/types"
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/api/types/events"
-	"github.com/docker/docker/api/types/network"
+	"github.com/moby/moby/api/types/container"
+	dockersdk "github.com/moby/moby/client"
 	"github.com/prometheus/client_golang/prometheus"
-	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/st0o0/eir/internal/detector"
 	"github.com/st0o0/eir/internal/healer"
@@ -26,43 +23,43 @@ type mockClient struct {
 	inspects   map[string]container.InspectResponse
 }
 
-func (m *mockClient) ContainerList(_ context.Context, _ container.ListOptions) ([]container.Summary, error) {
-	return m.containers, nil
+func (m *mockClient) ContainerList(_ context.Context, _ dockersdk.ContainerListOptions) (dockersdk.ContainerListResult, error) {
+	return dockersdk.ContainerListResult{Items: m.containers}, nil
 }
 
-func (m *mockClient) ContainerInspect(_ context.Context, id string) (container.InspectResponse, error) {
+func (m *mockClient) ContainerInspect(_ context.Context, id string, _ dockersdk.ContainerInspectOptions) (dockersdk.ContainerInspectResult, error) {
 	if resp, ok := m.inspects[id]; ok {
-		return resp, nil
+		return dockersdk.ContainerInspectResult{Container: resp}, nil
 	}
-	return container.InspectResponse{}, fmt.Errorf("no such container: %s", id)
+	return dockersdk.ContainerInspectResult{}, fmt.Errorf("no such container: %s", id)
 }
 
-func (m *mockClient) ContainerStart(_ context.Context, _ string, _ container.StartOptions) error {
-	return nil
+func (m *mockClient) ContainerStart(_ context.Context, _ string, _ dockersdk.ContainerStartOptions) (dockersdk.ContainerStartResult, error) {
+	return dockersdk.ContainerStartResult{}, nil
 }
 
-func (m *mockClient) ContainerStop(_ context.Context, _ string, _ container.StopOptions) error {
-	return nil
+func (m *mockClient) ContainerStop(_ context.Context, _ string, _ dockersdk.ContainerStopOptions) (dockersdk.ContainerStopResult, error) {
+	return dockersdk.ContainerStopResult{}, nil
 }
 
-func (m *mockClient) ContainerRemove(_ context.Context, _ string, _ container.RemoveOptions) error {
-	return nil
+func (m *mockClient) ContainerRemove(_ context.Context, _ string, _ dockersdk.ContainerRemoveOptions) (dockersdk.ContainerRemoveResult, error) {
+	return dockersdk.ContainerRemoveResult{}, nil
 }
 
-func (m *mockClient) ContainerCreate(_ context.Context, _ *container.Config, _ *container.HostConfig, _ *network.NetworkingConfig, _ *ocispec.Platform, _ string) (container.CreateResponse, error) {
-	return container.CreateResponse{ID: "new123456789"}, nil
+func (m *mockClient) ContainerCreate(_ context.Context, _ dockersdk.ContainerCreateOptions) (dockersdk.ContainerCreateResult, error) {
+	return dockersdk.ContainerCreateResult{ID: "new123456789"}, nil
 }
 
-func (m *mockClient) ContainerRestart(_ context.Context, _ string, _ container.StopOptions) error {
-	return nil
+func (m *mockClient) ContainerRestart(_ context.Context, _ string, _ dockersdk.ContainerRestartOptions) (dockersdk.ContainerRestartResult, error) {
+	return dockersdk.ContainerRestartResult{}, nil
 }
 
-func (m *mockClient) Events(_ context.Context, _ events.ListOptions) (<-chan events.Message, <-chan error) {
-	return nil, nil
+func (m *mockClient) Events(_ context.Context, _ dockersdk.EventsListOptions) dockersdk.EventsResult {
+	return dockersdk.EventsResult{}
 }
 
-func (m *mockClient) Ping(_ context.Context) (types.Ping, error) {
-	return types.Ping{}, nil
+func (m *mockClient) Ping(_ context.Context, _ dockersdk.PingOptions) (dockersdk.PingResult, error) {
+	return dockersdk.PingResult{}, nil
 }
 
 func (m *mockClient) Close() error { return nil }
@@ -77,12 +74,10 @@ func newTestApp(t *testing.T) *app {
 		},
 		inspects: map[string]container.InspectResponse{
 			"dep111111111111": {
-				ContainerJSONBase: &container.ContainerJSONBase{
-					Name: "/sidecar",
-					State: &container.State{Running: true},
-					HostConfig: &container.HostConfig{
-						NetworkMode: "container:vpn",
-					},
+				Name:  "/sidecar",
+				State: &container.State{Running: true},
+				HostConfig: &container.HostConfig{
+					NetworkMode: "container:vpn",
 				},
 				Config: &container.Config{Image: "myapp:latest"},
 			},

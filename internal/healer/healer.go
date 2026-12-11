@@ -7,7 +7,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/docker/docker/api/types/container"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/client"
 
 	"github.com/st0o0/eir/internal/detector"
 	dockerclient "github.com/st0o0/eir/internal/docker"
@@ -76,7 +77,7 @@ func (h *Healer) Heal(ctx context.Context, classification detector.Classificatio
 
 func (h *Healer) healRestart(ctx context.Context, dep detector.Dependent) error {
 	h.logger.Info("restarting dependent", "container", dep.Name)
-	if err := h.client.ContainerRestart(ctx, dep.ContainerID, container.StopOptions{}); err != nil {
+	if _, err := h.client.ContainerRestart(ctx, dep.ContainerID, client.ContainerRestartOptions{}); err != nil {
 		return err
 	}
 	h.logger.Info("healed dependent", "container", dep.Name)
@@ -97,29 +98,29 @@ func (h *Healer) healRecreate(ctx context.Context, dep detector.Dependent, maste
 		"new_master_id", masterID[:12],
 	)
 
-	info, err := h.client.ContainerInspect(ctx, dep.ContainerID)
+	inspect, err := h.client.ContainerInspect(ctx, dep.ContainerID, client.ContainerInspectOptions{})
 	if err != nil {
 		return fmt.Errorf("inspecting dependent %s: %w", dep.Name, err)
 	}
 
 	h.logger.Debug("stopping dependent", "container", dep.Name)
-	if err := h.client.ContainerStop(ctx, dep.ContainerID, container.StopOptions{}); err != nil {
+	if _, err := h.client.ContainerStop(ctx, dep.ContainerID, client.ContainerStopOptions{}); err != nil {
 		return fmt.Errorf("stopping dependent %s: %w", dep.Name, err)
 	}
 
 	h.logger.Debug("removing dependent", "container", dep.Name)
-	if err := h.client.ContainerRemove(ctx, dep.ContainerID, container.RemoveOptions{}); err != nil {
+	if _, err := h.client.ContainerRemove(ctx, dep.ContainerID, client.ContainerRemoveOptions{}); err != nil {
 		return fmt.Errorf("removing dependent %s: %w", dep.Name, err)
 	}
 
-	hostConfig := info.HostConfig
+	hostConfig := inspect.Container.HostConfig
 	hostConfig.NetworkMode = container.NetworkMode(fmt.Sprintf("container:%s", masterID))
 	// A container joining another container's network namespace cannot also
 	// publish its own ports; the daemon rejects the combination.
 	hostConfig.PortBindings = nil
 	hostConfig.PublishAllPorts = false
 
-	cfg := info.Config
+	cfg := inspect.Container.Config
 	cfg.Hostname = ""
 	cfg.Domainname = ""
 	cfg.ExposedPorts = nil
@@ -136,14 +137,18 @@ func (h *Healer) createAndStart(ctx context.Context, cfg *container.Config, host
 		"container", containerName,
 		"network_mode", string(hostConfig.NetworkMode),
 	)
-	createResp, err := h.client.ContainerCreate(ctx, cfg, hostConfig, nil, nil, containerName)
+	createResp, err := h.client.ContainerCreate(ctx, client.ContainerCreateOptions{
+		Config:     cfg,
+		HostConfig: hostConfig,
+		Name:       containerName,
+	})
 	if err != nil {
 		return fmt.Errorf("creating dependent %s: %w", containerName, err)
 	}
 
 	if wasRunning {
 		h.logger.Debug("starting dependent", "container", containerName)
-		if err := h.client.ContainerStart(ctx, createResp.ID, container.StartOptions{}); err != nil {
+		if _, err := h.client.ContainerStart(ctx, createResp.ID, client.ContainerStartOptions{}); err != nil {
 			return fmt.Errorf("starting dependent %s: %w", containerName, err)
 		}
 	}

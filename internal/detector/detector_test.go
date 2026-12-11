@@ -8,11 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/docker/docker/api/types"
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/api/types/events"
-	"github.com/docker/docker/api/types/network"
-	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+	"github.com/moby/moby/api/types/container"
+	dockersdk "github.com/moby/moby/client"
 
 	"github.com/st0o0/eir/internal/watcher"
 )
@@ -22,22 +19,22 @@ type mockClient struct {
 	inspectResults map[string]container.InspectResponse
 }
 
-func (m *mockClient) ContainerList(_ context.Context, opts container.ListOptions) ([]container.Summary, error) {
-	if opts.Filters.Len() > 0 {
+func (m *mockClient) ContainerList(_ context.Context, opts dockersdk.ContainerListOptions) (dockersdk.ContainerListResult, error) {
+	if len(opts.Filters) > 0 {
 		var filtered []container.Summary
-		labelFilters := opts.Filters.Get("label")
+		labelFilters := opts.Filters["label"]
 		for _, c := range m.containers {
 			info := m.inspectResults[c.ID]
-			for _, lf := range labelFilters {
+			for lf := range labelFilters {
 				parts := splitLabel(lf)
 				if len(parts) == 2 && info.Config != nil && info.Config.Labels[parts[0]] == parts[1] {
 					filtered = append(filtered, c)
 				}
 			}
 		}
-		return filtered, nil
+		return dockersdk.ContainerListResult{Items: filtered}, nil
 	}
-	return m.containers, nil
+	return dockersdk.ContainerListResult{Items: m.containers}, nil
 }
 
 func splitLabel(s string) []string {
@@ -49,33 +46,33 @@ func splitLabel(s string) []string {
 	return []string{s}
 }
 
-func (m *mockClient) ContainerInspect(_ context.Context, id string) (container.InspectResponse, error) {
+func (m *mockClient) ContainerInspect(_ context.Context, id string, _ dockersdk.ContainerInspectOptions) (dockersdk.ContainerInspectResult, error) {
 	if info, ok := m.inspectResults[id]; ok {
-		return info, nil
+		return dockersdk.ContainerInspectResult{Container: info}, nil
 	}
-	return container.InspectResponse{}, fmt.Errorf("container %s not found", id)
+	return dockersdk.ContainerInspectResult{}, fmt.Errorf("container %s not found", id)
 }
 
-func (m *mockClient) ContainerStart(context.Context, string, container.StartOptions) error {
-	return nil
+func (m *mockClient) ContainerStart(context.Context, string, dockersdk.ContainerStartOptions) (dockersdk.ContainerStartResult, error) {
+	return dockersdk.ContainerStartResult{}, nil
 }
-func (m *mockClient) ContainerStop(context.Context, string, container.StopOptions) error {
-	return nil
+func (m *mockClient) ContainerStop(context.Context, string, dockersdk.ContainerStopOptions) (dockersdk.ContainerStopResult, error) {
+	return dockersdk.ContainerStopResult{}, nil
 }
-func (m *mockClient) ContainerRemove(context.Context, string, container.RemoveOptions) error {
-	return nil
+func (m *mockClient) ContainerRemove(context.Context, string, dockersdk.ContainerRemoveOptions) (dockersdk.ContainerRemoveResult, error) {
+	return dockersdk.ContainerRemoveResult{}, nil
 }
-func (m *mockClient) ContainerCreate(context.Context, *container.Config, *container.HostConfig, *network.NetworkingConfig, *ocispec.Platform, string) (container.CreateResponse, error) {
-	return container.CreateResponse{}, nil
+func (m *mockClient) ContainerCreate(context.Context, dockersdk.ContainerCreateOptions) (dockersdk.ContainerCreateResult, error) {
+	return dockersdk.ContainerCreateResult{}, nil
 }
-func (m *mockClient) ContainerRestart(context.Context, string, container.StopOptions) error {
-	return nil
+func (m *mockClient) ContainerRestart(context.Context, string, dockersdk.ContainerRestartOptions) (dockersdk.ContainerRestartResult, error) {
+	return dockersdk.ContainerRestartResult{}, nil
 }
-func (m *mockClient) Events(context.Context, events.ListOptions) (<-chan events.Message, <-chan error) {
-	return nil, nil
+func (m *mockClient) Events(context.Context, dockersdk.EventsListOptions) dockersdk.EventsResult {
+	return dockersdk.EventsResult{}
 }
-func (m *mockClient) Ping(context.Context) (types.Ping, error) {
-	return types.Ping{}, nil
+func (m *mockClient) Ping(context.Context, dockersdk.PingOptions) (dockersdk.PingResult, error) {
+	return dockersdk.PingResult{}, nil
 }
 func (m *mockClient) Close() error { return nil }
 
@@ -105,12 +102,10 @@ func TestClassify_RestartCase(t *testing.T) {
 		},
 		inspectResults: map[string]container.InspectResponse{
 			"dep111111111111": {
-				ContainerJSONBase: &container.ContainerJSONBase{
-					Name:  "/sidecar",
-					State: &container.State{Running: true},
-					HostConfig: &container.HostConfig{
-						NetworkMode: "container:vpn",
-					},
+				Name:  "/sidecar",
+				State: &container.State{Running: true},
+				HostConfig: &container.HostConfig{
+					NetworkMode: "container:vpn",
 				},
 				Config: &container.Config{},
 			},
@@ -206,12 +201,10 @@ func TestClassify_RecreateCase_DiscoversByPreviousID(t *testing.T) {
 		},
 		inspectResults: map[string]container.InspectResponse{
 			"dep111111111111": {
-				ContainerJSONBase: &container.ContainerJSONBase{
-					Name:  "/sidecar",
-					State: &container.State{Running: true},
-					HostConfig: &container.HostConfig{
-						NetworkMode: container.NetworkMode("container:" + oldMasterID),
-					},
+				Name:  "/sidecar",
+				State: &container.State{Running: true},
+				HostConfig: &container.HostConfig{
+					NetworkMode: container.NetworkMode("container:" + oldMasterID),
 				},
 				Config: &container.Config{},
 			},
@@ -250,12 +243,10 @@ func TestDiscoverByLabel(t *testing.T) {
 		},
 		inspectResults: map[string]container.InspectResponse{
 			"labeled11111111": {
-				ContainerJSONBase: &container.ContainerJSONBase{
-					Name:  "/labeled-dep",
-					State: &container.State{Running: false},
-					HostConfig: &container.HostConfig{
-						NetworkMode: "container:vpn",
-					},
+				Name:  "/labeled-dep",
+				State: &container.State{Running: false},
+				HostConfig: &container.HostConfig{
+					NetworkMode: "container:vpn",
 				},
 				Config: &container.Config{
 					Labels: map[string]string{"eir.master": "vpn"},

@@ -8,11 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/docker/docker/api/types"
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/api/types/events"
-	"github.com/docker/docker/api/types/network"
-	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+	"github.com/moby/moby/api/types/events"
+	dockersdk "github.com/moby/moby/client"
 )
 
 type mockClient struct {
@@ -20,40 +17,40 @@ type mockClient struct {
 	errCh chan error
 }
 
-func (m *mockClient) Events(_ context.Context, _ events.ListOptions) (<-chan events.Message, <-chan error) {
-	return m.msgCh, m.errCh
+func (m *mockClient) Events(_ context.Context, _ dockersdk.EventsListOptions) dockersdk.EventsResult {
+	return dockersdk.EventsResult{Messages: m.msgCh, Err: m.errCh}
 }
 
-func (m *mockClient) ContainerList(_ context.Context, _ container.ListOptions) ([]container.Summary, error) {
-	return nil, nil
+func (m *mockClient) ContainerList(_ context.Context, _ dockersdk.ContainerListOptions) (dockersdk.ContainerListResult, error) {
+	return dockersdk.ContainerListResult{Items: nil}, nil
 }
 
-func (m *mockClient) ContainerInspect(_ context.Context, _ string) (container.InspectResponse, error) {
-	return container.InspectResponse{}, nil
+func (m *mockClient) ContainerInspect(_ context.Context, _ string, _ dockersdk.ContainerInspectOptions) (dockersdk.ContainerInspectResult, error) {
+	return dockersdk.ContainerInspectResult{}, nil
 }
 
-func (m *mockClient) ContainerStart(_ context.Context, _ string, _ container.StartOptions) error {
-	return nil
+func (m *mockClient) ContainerStart(_ context.Context, _ string, _ dockersdk.ContainerStartOptions) (dockersdk.ContainerStartResult, error) {
+	return dockersdk.ContainerStartResult{}, nil
 }
 
-func (m *mockClient) ContainerStop(_ context.Context, _ string, _ container.StopOptions) error {
-	return nil
+func (m *mockClient) ContainerStop(_ context.Context, _ string, _ dockersdk.ContainerStopOptions) (dockersdk.ContainerStopResult, error) {
+	return dockersdk.ContainerStopResult{}, nil
 }
 
-func (m *mockClient) ContainerRemove(_ context.Context, _ string, _ container.RemoveOptions) error {
-	return nil
+func (m *mockClient) ContainerRemove(_ context.Context, _ string, _ dockersdk.ContainerRemoveOptions) (dockersdk.ContainerRemoveResult, error) {
+	return dockersdk.ContainerRemoveResult{}, nil
 }
 
-func (m *mockClient) ContainerCreate(_ context.Context, _ *container.Config, _ *container.HostConfig, _ *network.NetworkingConfig, _ *ocispec.Platform, _ string) (container.CreateResponse, error) {
-	return container.CreateResponse{}, nil
+func (m *mockClient) ContainerCreate(_ context.Context, _ dockersdk.ContainerCreateOptions) (dockersdk.ContainerCreateResult, error) {
+	return dockersdk.ContainerCreateResult{}, nil
 }
 
-func (m *mockClient) ContainerRestart(_ context.Context, _ string, _ container.StopOptions) error {
-	return nil
+func (m *mockClient) ContainerRestart(_ context.Context, _ string, _ dockersdk.ContainerRestartOptions) (dockersdk.ContainerRestartResult, error) {
+	return dockersdk.ContainerRestartResult{}, nil
 }
 
-func (m *mockClient) Ping(_ context.Context) (types.Ping, error) {
-	return types.Ping{}, nil
+func (m *mockClient) Ping(_ context.Context, _ dockersdk.PingOptions) (dockersdk.PingResult, error) {
+	return dockersdk.PingResult{}, nil
 }
 
 func (m *mockClient) Close() error { return nil }

@@ -6,8 +6,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/api/types/filters"
+	"github.com/moby/moby/client"
 
 	dockerclient "github.com/st0o0/eir/internal/docker"
 	"github.com/st0o0/eir/internal/watcher"
@@ -110,18 +109,18 @@ func (d *Detector) discoverDependents(ctx context.Context, masterName, masterID,
 }
 
 func (d *Detector) discoverByInspect(ctx context.Context, masterName, masterID, previousID string) ([]Dependent, error) {
-	containers, err := d.client.ContainerList(ctx, container.ListOptions{All: true})
+	list, err := d.client.ContainerList(ctx, client.ContainerListOptions{All: true})
 	if err != nil {
 		return nil, fmt.Errorf("listing containers: %w", err)
 	}
 
 	var dependents []Dependent
-	for _, c := range containers {
+	for _, c := range list.Items {
 		if c.ID == masterID {
 			continue
 		}
 
-		info, err := d.client.ContainerInspect(ctx, c.ID)
+		inspect, err := d.client.ContainerInspect(ctx, c.ID, client.ContainerInspectOptions{})
 		if err != nil {
 			d.logger.Warn("failed to inspect container",
 				"container_id", c.ID[:12],
@@ -130,16 +129,16 @@ func (d *Detector) discoverByInspect(ctx context.Context, masterName, masterID, 
 			continue
 		}
 
-		networkMode := string(info.HostConfig.NetworkMode)
+		networkMode := string(inspect.Container.HostConfig.NetworkMode)
 		// network_mode: container:<name_or_id>
 		if strings.HasPrefix(networkMode, "container:") {
 			target := strings.TrimPrefix(networkMode, "container:")
 			if target == masterName || target == masterID || (previousID != "" && target == previousID) {
-				name := strings.TrimPrefix(info.Name, "/")
+				name := strings.TrimPrefix(inspect.Container.Name, "/")
 				dependents = append(dependents, Dependent{
 					ContainerID: c.ID,
 					Name:        name,
-					WasRunning:  info.State.Running,
+					WasRunning:  inspect.Container.State.Running,
 				})
 			}
 		}
@@ -149,17 +148,16 @@ func (d *Detector) discoverByInspect(ctx context.Context, masterName, masterID, 
 }
 
 func (d *Detector) discoverByLabel(ctx context.Context, masterName string) ([]Dependent, error) {
-	f := filters.NewArgs()
-	f.Add("label", fmt.Sprintf("eir.master=%s", masterName))
+	f := make(client.Filters).Add("label", fmt.Sprintf("eir.master=%s", masterName))
 
-	containers, err := d.client.ContainerList(ctx, container.ListOptions{All: true, Filters: f})
+	list, err := d.client.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: f})
 	if err != nil {
 		return nil, fmt.Errorf("listing labeled containers: %w", err)
 	}
 
 	var dependents []Dependent
-	for _, c := range containers {
-		info, err := d.client.ContainerInspect(ctx, c.ID)
+	for _, c := range list.Items {
+		inspect, err := d.client.ContainerInspect(ctx, c.ID, client.ContainerInspectOptions{})
 		if err != nil {
 			d.logger.Warn("failed to inspect container",
 				"container_id", c.ID[:12],
@@ -168,11 +166,11 @@ func (d *Detector) discoverByLabel(ctx context.Context, masterName string) ([]De
 			continue
 		}
 
-		name := strings.TrimPrefix(info.Name, "/")
+		name := strings.TrimPrefix(inspect.Container.Name, "/")
 		dependents = append(dependents, Dependent{
 			ContainerID: c.ID,
 			Name:        name,
-			WasRunning:  info.State.Running,
+			WasRunning:  inspect.Container.State.Running,
 		})
 	}
 

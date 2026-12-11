@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/docker/docker/client"
+	"github.com/moby/moby/client"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 
@@ -40,7 +40,7 @@ func main() {
 
 	logger := newLogger(cfg)
 
-	dockerClient, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
+	dockerClient, err := client.New(client.FromEnv)
 	if err != nil {
 		logger.Error("failed to create docker client", "error", err)
 		os.Exit(1)
@@ -57,7 +57,7 @@ func main() {
 	m := metrics.New(registry)
 
 	ping := func(ctx context.Context) error {
-		_, err := dockerClient.Ping(ctx)
+		_, err := dockerClient.Ping(ctx, client.PingOptions{})
 		return err
 	}
 	srv := metrics.NewServer(cfg.MetricsAddr, registry, version, startTime, cfg.Masters, ping, logger)
