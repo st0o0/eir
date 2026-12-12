@@ -87,7 +87,7 @@ func main() {
 	if err := a.run(ctx, eventCh, errCh); err != nil {
 		logger.Error("event loop error", "error", err)
 		if errors.Is(err, os.ErrPermission) || strings.Contains(err.Error(), "permission denied") {
-			logger.Error("eir runs as a non-root user and needs the Docker socket group: add it with group_add (see README, Docker socket access)")
+			logger.Error("no access to the Docker socket: when the container runs with a non-root user, add the socket's group with group_add (see README, Docker socket access)")
 		}
 		// A non-zero exit code lets restart policies such as on-failure bring eir back.
 		stop()
