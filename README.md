@@ -39,6 +39,14 @@ services:
 That's it. eir will watch the `bifrost` container and restart any container
 whose `network_mode` points to it whenever bifrost is recreated or restarted.
 
+If eir cannot connect to Docker, it logs the error and exits with a non-zero
+code, so a restart policy can bring it back.
+
+## Requirements
+
+Docker Engine 19.03 or newer (API version 1.40). Older daemons are rejected by the
+Docker client library eir uses.
+
 ## Configuration
 
 All configuration is via environment variables.
