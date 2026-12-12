@@ -1,4 +1,9 @@
 # DS-0002: "Image user should not be root"
-# eir requires root for Docker socket access (/var/run/docker.sock)
-# on scratch-based images without group membership support.
+#
+# eir talks to the Docker socket, whose owning group id differs per host. A
+# fixed non-root user would make every deployment look that id up and pass it
+# with group_add, while access to the socket is full control over the host
+# either way. The image therefore runs as root; the README documents how to
+# run it as a non-root user and behind a socket proxy.
+# Rule: an ignore entry is only acceptable with the reason stated here.
 AVD-DS-0002

@@ -38,10 +38,10 @@ golangci-lint run
 
 ## Deployment
 
-Single container with read-only Docker socket mount. Deployed via compose alongside the master container it watches. Published as `ghcr.io/st0o0/eir`.
+Single container with the Docker socket mounted. Runs as root so the socket works on any host without a per-host group id (justified in `.trivyignore`). Deployed via compose alongside the master container it watches. Published as `ghcr.io/st0o0/eir`.
 
 ## Security-sensitive areas
 
-- `internal/docker/` - Docker socket access (read-only)
+- `internal/docker/` - Docker socket access (full API: eir lists, inspects, restarts and recreates containers; a `:ro` socket mount does not limit this)
 - `internal/healer/` - container lifecycle operations (stop, remove, create, start)
 - `internal/detector/` - inspects all containers to discover dependents
